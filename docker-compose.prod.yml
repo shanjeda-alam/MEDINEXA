@@ -1,0 +1,39 @@
+# Adds Caddy, which gets and renews HTTPS certificates automatically.
+services:
+  backend:
+    environment:
+      APP_ENV: production
+      COOKIE_SECURE: "true"
+      TRUSTED_PROXY_HOPS: "1"
+      FRONTEND_ORIGIN: https://${SITE_DOMAIN:?Set SITE_DOMAIN in root .env}
+    logging: &small-logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    logging: *small-logs
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: medinexa-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in root .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+    logging: *small-logs
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

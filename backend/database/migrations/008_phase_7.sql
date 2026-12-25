@@ -1,0 +1,135 @@
+-- Medinexa AI, Phase 7: payments for appointments, ambulance directory, emergency contacts, visit reminders.
+-- Run after 007_phase_6.sql and a backup. Only adds tables and empty columns. Safe to run again.
+-- Payments stay off until PAYMENT_MODE is set on the server and an admin opens them.
+-- No ambulance provider is added by this file.
+
+BEGIN;
+
+-- The doctor's own price, in whole taka. The visit keeps the price that the patient saw when booking.
+ALTER TABLE public.doctor_profiles ADD COLUMN IF NOT EXISTS consultation_fee INTEGER
+  CHECK (consultation_fee BETWEEN 10 AND 50000);
+ALTER TABLE public.appointments ADD COLUMN IF NOT EXISTS fee INTEGER CHECK (fee BETWEEN 10 AND 50000);
+ALTER TABLE public.appointments ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS public.payments (
+  id UUID PRIMARY KEY,
+  -- Our reference, also sent to the gateway.
+  reference VARCHAR(30) NOT NULL UNIQUE,
+  -- 'demo' never touches a gateway or real money. 'sandbox' is the gateway's test system.
+  mode VARCHAR(8) NOT NULL CHECK (mode IN ('demo', 'sandbox', 'live')),
+  -- Kept without a person when the account is deleted: a payment is also a financial record.
+  patient_id INTEGER REFERENCES public.users (id) ON DELETE SET NULL,
+  doctor_id INTEGER REFERENCES public.users (id) ON DELETE SET NULL,
+  appointment_id INTEGER REFERENCES public.appointments (id) ON DELETE SET NULL,
+  visit_number INTEGER NOT NULL,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount BETWEEN 10 AND 50000),
+  currency CHAR(3) NOT NULL DEFAULT 'BDT' CHECK (currency = 'BDT'),
+  status VARCHAR(14) NOT NULL DEFAULT 'pending' CHECK (status IN
+    ('pending', 'paid', 'failed', 'cancelled', 'review', 'refund_pending', 'refunded')),
+  -- From the gateway's own validation answer, never from the browser.
+  gateway_validation_id VARCHAR(60) UNIQUE,
+  gateway_transaction_id VARCHAR(100),
+  gateway_refund_id VARCHAR(60),
+  method VARCHAR(60),
+  review_reason VARCHAR(20) CHECK (review_reason IN ('risk', 'duplicate', 'mismatch')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  checked_at TIMESTAMPTZ,
+  paid_at TIMESTAMPTZ,
+  refunded_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- Real money can only be 'paid' with the gateway's validation number. A demo can never carry one.
+  CONSTRAINT payments_proof CHECK (
+    CASE WHEN mode = 'demo' THEN gateway_validation_id IS NULL AND gateway_transaction_id IS NULL
+         ELSE status NOT IN ('paid', 'review', 'refund_pending', 'refunded') OR gateway_validation_id IS NOT NULL END),
+  CONSTRAINT payments_paid_time CHECK (status NOT IN ('paid', 'refund_pending', 'refunded') OR paid_at IS NOT NULL)
+);
+-- One open attempt, and one payment, for each visit.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_pending ON public.payments (appointment_id, mode) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_paid ON public.payments (appointment_id, mode)
+  WHERE status = 'paid';
+CREATE INDEX IF NOT EXISTS ix_payments_patient ON public.payments (patient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_payments_appointment ON public.payments (appointment_id);
+CREATE INDEX IF NOT EXISTS ix_payments_status ON public.payments (status, created_at DESC);
+
+-- What was paid, for what and how can never be rewritten, not even by a mistake in the app.
+CREATE OR REPLACE FUNCTION public.payments_keep_facts() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.reference IS DISTINCT FROM OLD.reference
+     OR NEW.mode IS DISTINCT FROM OLD.mode OR NEW.amount IS DISTINCT FROM OLD.amount
+     OR NEW.currency IS DISTINCT FROM OLD.currency OR NEW.visit_number IS DISTINCT FROM OLD.visit_number
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR (NEW.patient_id IS DISTINCT FROM OLD.patient_id AND NEW.patient_id IS NOT NULL)
+     OR (NEW.doctor_id IS DISTINCT FROM OLD.doctor_id AND NEW.doctor_id IS NOT NULL)
+     OR (NEW.appointment_id IS DISTINCT FROM OLD.appointment_id AND NEW.appointment_id IS NOT NULL)
+     OR (OLD.gateway_validation_id IS NOT NULL AND NEW.gateway_validation_id IS DISTINCT FROM OLD.gateway_validation_id)
+     OR (OLD.paid_at IS NOT NULL AND NEW.paid_at IS DISTINCT FROM OLD.paid_at)
+     OR (OLD.status = 'refunded' AND NEW.status <> 'refunded')
+     OR (OLD.status = 'paid' AND NEW.status NOT IN ('paid', 'refund_pending', 'refunded'))
+     OR (OLD.status = 'refund_pending' AND NEW.status NOT IN ('paid', 'review', 'refund_pending', 'refunded'))
+  THEN
+    RAISE EXCEPTION 'The facts of a payment cannot be changed.';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS payments_no_rewrite ON public.payments;
+CREATE TRIGGER payments_no_rewrite BEFORE UPDATE ON public.payments
+  FOR EACH ROW EXECUTE FUNCTION public.payments_keep_facts();
+
+CREATE TABLE IF NOT EXISTS public.ambulance_providers (
+  id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  is_demo BOOLEAN NOT NULL DEFAULT false,
+  name VARCHAR(150) NOT NULL,
+  phone VARCHAR(20),
+  service_area VARCHAR(300) NOT NULL,
+  division VARCHAR(100) NOT NULL,
+  district VARCHAR(100) NOT NULL,
+  area VARCHAR(100),
+  address VARCHAR(300),
+  latitude DOUBLE PRECISION CHECK (latitude BETWEEN 20 AND 27),
+  longitude DOUBLE PRECISION CHECK (longitude BETWEEN 88 AND 93),
+  -- When and how a person checked it. Empty: patients never see it.
+  verified_at TIMESTAMPTZ,
+  verified_how VARCHAR(12) CHECK (verified_how IN ('called', 'visited', 'official')),
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- An example can never carry a number to call, a place, or a check mark.
+  CONSTRAINT ambulance_demo_is_empty CHECK (
+    CASE WHEN is_demo THEN phone IS NULL AND verified_at IS NULL AND latitude IS NULL AND address IS NULL
+         ELSE phone IS NOT NULL END),
+  CONSTRAINT ambulance_check_is_whole CHECK ((verified_at IS NULL) = (verified_how IS NULL)),
+  CONSTRAINT ambulance_place_is_whole CHECK ((latitude IS NULL) = (longitude IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ambulance_phone ON public.ambulance_providers (phone, district);
+CREATE INDEX IF NOT EXISTS ix_ambulance_place ON public.ambulance_providers (division, district);
+
+-- People to reach in an emergency. Only their owner sees them.
+CREATE TABLE IF NOT EXISTS public.emergency_contacts (
+  id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
+  name VARCHAR(80) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, phone)
+);
+
+DO $$
+DECLARE t TEXT; r TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['payments', 'ambulance_providers', 'emergency_contacts']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    FOREACH r IN ARRAY ARRAY['anon', 'authenticated']
+    LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+        EXECUTE format('REVOKE ALL ON FUNCTION public.payments_keep_facts() FROM %I', r);
+        EXECUTE format('REVOKE ALL ON SEQUENCE public.ambulance_providers_id_seq, public.emergency_contacts_id_seq FROM %I', r);
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public.payments_keep_facts() FROM PUBLIC;
+
+COMMIT;

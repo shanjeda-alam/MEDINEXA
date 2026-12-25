@@ -1,0 +1,34 @@
+# Adds an EMPTY database on this PC, for trying the project and for the demo. Never use it for the real site.
+#   python setup_local.py, then docker compose up --build -d
+# The database files run by themselves the first time only.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Run python setup_local.py first}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - demo_db:/var/lib/postgresql/data
+      - ./backend/database/schema.sql:/docker-entrypoint-initdb.d/000.sql:ro
+      - ./backend/database/migrations/001_phase_1a.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ./backend/database/migrations/002_phase_1.sql:/docker-entrypoint-initdb.d/002.sql:ro
+      - ./backend/database/migrations/003_phase_2.sql:/docker-entrypoint-initdb.d/003.sql:ro
+      - ./backend/database/migrations/004_phase_3.sql:/docker-entrypoint-initdb.d/004.sql:ro
+      - ./backend/database/migrations/005_phase_4.sql:/docker-entrypoint-initdb.d/005.sql:ro
+      - ./backend/database/migrations/006_phase_5.sql:/docker-entrypoint-initdb.d/006.sql:ro
+      - ./backend/database/migrations/007_phase_6.sql:/docker-entrypoint-initdb.d/007.sql:ro
+      - ./backend/database/migrations/008_phase_7.sql:/docker-entrypoint-initdb.d/008.sql:ro
+    healthcheck:
+      # The address matters: during the first set-up the server answers only on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  backend:
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  demo_db:

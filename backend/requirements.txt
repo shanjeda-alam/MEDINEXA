@@ -1,0 +1,20 @@
+# Exact versions used in the Phase 1A test run.
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.11
+cryptography==51.0.1
+python-dotenv==1.2.4
+pydantic[email]==2.14.4
+bcrypt==5.1.0
+pyjwt==2.15.1
+httpx==0.29.0
+truststore==0.10.5
+groq==1.7.0
+python-multipart==0.0.37
+Pillow==13.0.0
+# Medical records: checking and drawing PDFs (in a separate process), and prescriptions as PDF in Bangla.
+pypdf==7.4.2
+pypdfium2==5.16.0
+fpdf2==2.9.0
+uharfbuzz==0.57.0

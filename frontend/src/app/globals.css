@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+:root {
+  --color-primary: #E9432E;
+  --color-secondary: #FF6333;
+  --color-heading: #111111;
+  --color-body: #666666;
+  --color-background: #F8F7F4;
+  --color-surface: #FFFFFF;
+  --color-soft-accent: #F4D8CC;
+}
+
+@theme inline {
+  --color-brand-primary: #E9432E;
+  --color-brand-secondary: #FF6333;
+  --color-brand-heading: #111111;
+  --color-brand-body: #666666;
+  --color-brand-bg: #F8F7F4;
+  --color-brand-surface: #FFFFFF;
+  --color-brand-peach: #F4D8CC;
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: var(--color-soft-accent);
+    color: var(--color-heading);
+    font-family: var(--font-sans), var(--font-bengali), system-ui, -apple-system, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-editorial {
+    font-family: var(--font-display), var(--font-bengali), system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Bangla letters have marks above and below, so headings need more room than Latin capitals. */
+html[lang="bn"] h1,
+html[lang="bn"] h2,
+html[lang="bn"] h3,
+html[lang="bn"] .font-editorial {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+html[lang="bn"] :is([class*="tracking-"]) {
+  letter-spacing: 0;
+}
+
+/* Bangla looks smaller than Latin at the same size, so the smallest text is raised. */
+html[lang="bn"] .text-xs {
+  font-size: 0.8125rem;
+}
+
+html[lang="bn"] :is([class*="text-[10px]"], [class*="text-[11px]"]) {
+  font-size: 0.75rem;
+}
+
+html[data-language-pending] body {
+  visibility: hidden;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+
+.card-3d-hover {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
+  transform-style: preserve-3d;
+}
+
+.card-3d-hover:hover {
+  transform: perspective(900px) translateY(-4px) rotateX(1.5deg) rotateY(-1.5deg);
+  box-shadow: 0 14px 30px -12px rgba(17, 17, 17, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-bounce {
+    animation: none !important;
+  }
+
+  .card-3d-hover,
+  .card-3d-hover:hover {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Prints one receipt instead of the whole page. */
+@media print {
+  body.printing-receipt * { visibility: hidden; }
+  body.printing-receipt .receipt-to-print, body.printing-receipt .receipt-to-print * { visibility: visible; }
+  body.printing-receipt .receipt-to-print { position: fixed; inset: 0; margin: 2rem; border: 1px solid #111111; background: #ffffff; }
+  body.printing-receipt .receipt-head { display: block; }
+}
