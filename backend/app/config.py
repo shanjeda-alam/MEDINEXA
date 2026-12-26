@@ -55,11 +55,13 @@ class Settings:
                 "PostgreSQL connection string."
             )
 
-        raw_url = self.DATABASE_URL
-        if raw_url.startswith("postgres://"):
-            raw_url = "postgresql+psycopg://" + raw_url[len("postgres://") :]
-        elif raw_url.startswith("postgresql://"):
-            raw_url = "postgresql+psycopg://" + raw_url[len("postgresql://") :]
+        raw_url = self.DATABASE_URL.strip().strip('"').strip("'")
+        if raw_url.startswith("DATABASE_URL="):
+            raw_url = raw_url[len("DATABASE_URL=") :].strip().strip('"').strip("'")
+        if "://" in raw_url:
+            scheme, rest = raw_url.split("://", 1)
+            if scheme.lower().startswith("postgres"):
+                raw_url = f"postgresql+psycopg://{rest}"
 
         try:
             url = make_url(raw_url)
@@ -68,7 +70,7 @@ class Settings:
                 "DATABASE_URL must be a valid Supabase PostgreSQL connection URL."
             ) from exc
 
-        if url.drivername not in ("postgresql+psycopg", "postgresql"):
+        if not url.drivername.startswith("postgresql"):
             raise RuntimeError(
                 "DATABASE_URL must use PostgreSQL with the psycopg v3 driver."
             )
