@@ -5,13 +5,14 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-COPY requirements.txt ./
+COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
-COPY Data ./Data
-COPY database ./database
-COPY seed_demo_user.py ./
+COPY backend/app ./app
+COPY backend/Data ./Data
+COPY backend/database ./database
+COPY backend/seed_demo_user.py ./
+COPY ml ./ml
 
 RUN useradd --create-home --shell /bin/bash appuser && \
     chown -R appuser:appuser /app
