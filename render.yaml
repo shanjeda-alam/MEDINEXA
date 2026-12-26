@@ -1,6 +1,7 @@
 services:
   - type: web
     name: medinexa-backend
+    plan: free
     runtime: docker
     dockerContext: .
     dockerfilePath: backend/Dockerfile
@@ -29,6 +30,7 @@ services:
 
   - type: web
     name: medinexa-frontend
+    plan: free
     runtime: node
     rootDir: frontend
     buildCommand: npm ci && npm run build
