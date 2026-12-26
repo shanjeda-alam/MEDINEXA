@@ -72,7 +72,7 @@ class Settings:
 
         if not url.drivername.startswith("postgresql"):
             raise RuntimeError(
-                "DATABASE_URL must use PostgreSQL with the psycopg v3 driver."
+                f"DATABASE_URL must use PostgreSQL with the psycopg v3 driver (got scheme '{url.drivername}')."
             )
         if not url.host or not url.database:
             raise RuntimeError(
