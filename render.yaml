@@ -40,7 +40,7 @@ services:
         fromService:
           type: web
           name: medinexa-backend
-          property: url
+          property: host
       - key: NEXT_PUBLIC_SUPABASE_URL
         sync: false
       - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY

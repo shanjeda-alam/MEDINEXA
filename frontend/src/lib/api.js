@@ -1,5 +1,9 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const RAW_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").trim();
+export const API_BASE_URL = (
+  RAW_API_URL.startsWith("http://") || RAW_API_URL.startsWith("https://")
+    ? RAW_API_URL
+    : `https://${RAW_API_URL}`
+).replace(/\/+$/, "");
 
 export async function apiFetch(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
